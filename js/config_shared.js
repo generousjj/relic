@@ -4,7 +4,7 @@
  */
 
 export const BAUD = 115200;
-export const STORAGE_KEY = "relic-prop-config-v2";
+export const STORAGE_KEY = "relic-prop-config-v3";
 
 export const DEFAULT_CONFIG = {
   totalLeds: 144,
@@ -12,22 +12,23 @@ export const DEFAULT_CONFIG = {
   releaseThreshold: 1.2,
   brightnessPct: 5,
   brightness: {
-    orb: 10,
+    orb: 25,
     magma: 15,
     crystal1: 5,
     crystal2: 5,
     fiber: 25,
     emerald: 10,
   },
-  orb: [{ start: 45, end: 55 }],
+  orb: [{ start: 26, end: 34 }],
   magma: [
-    { start: 85, end: 95 },
-    { start: 100, end: 120 },
+    { start: 62, end: 76 },
+    { start: 82, end: 88 },
+    { start: 104, end: 92 },
   ],
-  crystal1: [{ start: 65, end: 75 }],
-  crystal2: [{ start: 25, end: 35 }],
-  fiber: [{ start: 0, end: 5 }],
-  emerald: [{ start: 123, end: 143 }],
+  crystal1: [{ start: 9, end: 13 }],
+  crystal2: [{ start: 50, end: 52 }],
+  fiber: [],
+  emerald: [{ start: 118, end: 142 }],
   hidden: [],
 };
 

@@ -15,7 +15,7 @@ import {
   normalizeBrightness,
   persistConfig as persistSharedConfig,
   rangesPayload as formatRangesPayload,
-} from "./config_shared.js?v=5";
+} from "./config_shared.js?v=6";
 
 /** @type {typeof DEFAULT_CONFIG} */
 let config = loadConfig();
