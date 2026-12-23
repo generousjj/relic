@@ -5,33 +5,17 @@
  * Hardware must be plugged into the same laptop running Chrome/Edge.
  */
 
-const BAUD = 115200;
-const STORAGE_KEY = "relic-prop-config-v2";
-
-const DEFAULT_CONFIG = {
-  totalLeds: 144,
-  triggerThreshold: 1.5,
-  releaseThreshold: 1.2,
-  brightnessPct: 5,
-  brightness: {
-    orb: 10,
-    magma: 15,
-    crystal1: 5,
-    crystal2: 5,
-    fiber: 25,
-    emerald: 10,
-  },
-  orb: [{ start: 45, end: 55 }],
-  magma: [
-    { start: 85, end: 95 },
-    { start: 100, end: 120 },
-  ],
-  crystal1: [{ start: 65, end: 75 }],
-  crystal2: [{ start: 25, end: 35 }],
-  fiber: [{ start: 0, end: 5 }],
-  emerald: [{ start: 123, end: 143 }],
-  hidden: [],
-};
+import {
+  BAUD,
+  DEFAULT_CONFIG,
+  buildSerialConfigLines,
+  clampPixel,
+  formatConfigExport,
+  loadConfig,
+  normalizeBrightness,
+  persistConfig as persistSharedConfig,
+  rangesPayload as formatRangesPayload,
+} from "./config_shared.js?v=4";
 
 /** @type {typeof DEFAULT_CONFIG} */
 let config = loadConfig();
@@ -83,30 +67,8 @@ let lastDelta = null;
 let lastMagmaPayload = "";
 let sawMagmaRestart = false;
 
-function loadConfig() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      const conf = { ...DEFAULT_CONFIG, ...parsed };
-      conf.brightness = { ...DEFAULT_CONFIG.brightness, ...(parsed.brightness || {}) };
-      // Migrate: if emerald wasn't configured yet, and magma still had 123-143, filter it out
-      if (!parsed.emerald && Array.isArray(conf.magma)) {
-        conf.magma = conf.magma.filter((r) => !(r.start === 123 && r.end === 143));
-      }
-      return conf;
-    }
-  } catch (_) { /* ignore */ }
-  return structuredClone(DEFAULT_CONFIG);
-}
-
 function persistConfig() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
-}
-
-function normalizeBrightness(pct) {
-  const n = Number(pct);
-  return Number.isFinite(n) && n >= 0 && n <= 100 ? Math.round(n) : 5;
+  persistSharedConfig(config);
 }
 
 function paintBrightnessPills() {
@@ -157,13 +119,11 @@ function lastPixelIndex() {
 }
 
 function clampIndex(n) {
-  const v = Number(n);
-  if (!Number.isFinite(v) || v < 0) return 0;
-  return Math.min(Math.floor(v), lastPixelIndex());
+  return clampPixel(n, lastPixelIndex() + 1);
 }
 
 function rangesPayload(ranges) {
-  return (ranges || []).map((r) => `${clampIndex(r.start)},${clampIndex(r.end)}`).join(";");
+  return formatRangesPayload(ranges, lastPixelIndex() + 1);
 }
 
 function liveSnapshot() {
@@ -345,23 +305,7 @@ async function pushLiveToBoard({ silent = false, force = false, restartMagma = t
     return;
   }
   const bri = config.brightness || DEFAULT_CONFIG.brightness;
-  const lines = [
-    `=T${config.triggerThreshold}`,
-    `=R${config.releaseThreshold}`,
-    `=BO${bri.orb ?? 10}`,
-    `=BM${bri.magma ?? 15}`,
-    `=BC${bri.crystal1 ?? 5}`,
-    `=BD${bri.crystal2 ?? 5}`,
-    `=BF${bri.fiber ?? 25}`,
-    `=BE${bri.emerald ?? 10}`,
-    `=O${rangesPayload(config.orb)}`,
-    `=M${magmaNow}`,
-    `=C${rangesPayload(config.crystal1)}`,
-    `=D${rangesPayload(config.crystal2)}`,
-    `=F${rangesPayload(config.fiber)}`,
-    `=E${rangesPayload(config.emerald)}`,
-    `=H${rangesPayload(config.hidden)}`,
-  ];
+  const lines = buildSerialConfigLines(config);
   await writeSerial(`${lines.join("\r\n")}\r\n`);
   lastPushedJson = snap;
   lastMagmaPayload = magmaNow;
@@ -466,7 +410,7 @@ function renderRangeSection(key, title, tag, desc, extraClass, showDirection) {
   const rows = section.querySelector(".range-rows");
   const ranges = config[key] || [];
   ranges.forEach((r, i) => rows.appendChild(makeRangeRow(key, i, r, showDirection)));
-  if (!ranges.length) rows.appendChild(makeRangeRow(key, 0, { start: 0, end: 0 }, showDirection));
+  if (!ranges.length) rows.appendChild(makeRangeRow(key, 0, { start: "", end: "" }, showDirection));
 
   if (key === "magma") {
     const full = document.createElement("button");
@@ -636,60 +580,9 @@ function renderForm() {
   });
 }
 
-function rangesToCpp(name, ranges) {
-  if (!ranges.length) {
-    return `static const LedRange ${name}[] = {\n  // (none)\n};`;
-  }
-  const lines = ranges.map((r) => `  {${r.start}, ${r.end}},`);
-  return `static const LedRange ${name}[] = {\n${lines.join("\n")}\n};`;
-}
-
 function buildExportSnippet() {
   syncConfigFromForm();
-  const c = config;
-  const bri = c.brightness || DEFAULT_CONFIG.brightness;
-  return `// --- Relic export (${new Date().toISOString().slice(0, 10)}) ---
-// BTF-LIGHTING WS2812B ECO · 144 LEDs/m · GRB · paste into config.h
-
-static const uint16_t TOTAL_LEDS = ${c.totalLeds};
-
-${rangesToCpp("ORB_RANGES", c.orb)}
-static const uint8_t ORB_RANGE_COUNT = sizeof(ORB_RANGES) / sizeof(ORB_RANGES[0]);
-
-${rangesToCpp("MAGMA_RANGES", c.magma)}
-static const uint8_t MAGMA_RANGE_COUNT = sizeof(MAGMA_RANGES) / sizeof(MAGMA_RANGES[0]);
-
-${rangesToCpp("CRYSTAL_1_RANGES", c.crystal1)}
-static const uint8_t CRYSTAL_1_RANGE_COUNT =
-    sizeof(CRYSTAL_1_RANGES) / sizeof(CRYSTAL_1_RANGES[0]);
-
-${rangesToCpp("CRYSTAL_2_RANGES", c.crystal2)}
-static const uint8_t CRYSTAL_2_RANGE_COUNT =
-    sizeof(CRYSTAL_2_RANGES) / sizeof(CRYSTAL_2_RANGES[0]);
-
-${rangesToCpp("FIBER_RANGES", c.fiber)}
-static const uint8_t FIBER_RANGE_COUNT =
-    sizeof(FIBER_RANGES) / sizeof(FIBER_RANGES[0]);
-
-${rangesToCpp("EMERALD_RANGES", c.emerald)}
-static const uint8_t EMERALD_RANGE_COUNT =
-    sizeof(EMERALD_RANGES) / sizeof(EMERALD_RANGES[0]);
-
-${rangesToCpp("HIDDEN_RANGES", c.hidden)}
-static const uint8_t HIDDEN_RANGE_COUNT =
-    sizeof(HIDDEN_RANGES) / sizeof(HIDDEN_RANGES[0]);
-
-static const float MAGNET_TRIGGER_THRESHOLD = ${c.triggerThreshold}f;
-static const float MAGNET_RELEASE_THRESHOLD = ${c.releaseThreshold}f;
-
-// Per-section brightness (0-100%)
-static const uint8_t BRIGHTNESS_ORB      = ${bri.orb ?? 10};
-static const uint8_t BRIGHTNESS_MAGMA    = ${bri.magma ?? 15};
-static const uint8_t BRIGHTNESS_CRYSTAL1 = ${bri.crystal1 ?? 5};
-static const uint8_t BRIGHTNESS_CRYSTAL2 = ${bri.crystal2 ?? 5};
-static const uint8_t BRIGHTNESS_FIBER    = ${bri.fiber ?? 25};
-static const uint8_t BRIGHTNESS_EMERALD  = ${bri.emerald ?? 10};
-`;
+  return formatConfigExport(config);
 }
 
 function isTypingTarget(el) {

@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Strip Programmer — The Relic</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Source+Sans+3:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/relic.css?v=4">
+</head>
+<body class="relic-body">
+  <div class="relic-bg" aria-hidden="true"></div>
+
+  <header class="relic-header">
+    <div class="relic-brand">
+      <div class="orb-sigil" aria-hidden="true"><span class="orb-core"></span></div>
+      <div>
+        <p class="relic-eyebrow">Strip Programmer</p>
+        <h1 class="relic-title">The Relic</h1>
+      </div>
+    </div>
+    <div class="relic-header-actions">
+      <a href="/" class="btn-secondary nav-link">← Control panel</a>
+      <span id="connPill" class="status-chip status-off">Unlinked</span>
+    </div>
+  </header>
+
+  <main class="program-layout">
+    <section class="stone-card program-top-bar">
+      <div class="prog-bar-left">
+        <button id="connectBtn" class="btn-primary" type="button">Link stone</button>
+        <button id="disconnectBtn" class="btn-secondary" type="button" disabled>Break link</button>
+        <span id="progModePill" class="status-chip status-off">Locator: White 20%</span>
+      </div>
+      <div class="prog-bar-right">
+        <label class="prog-total-label">
+          <span>LEDs</span>
+          <input type="number" id="totalLeds" min="1" max="500">
+        </label>
+        <button id="previewAllBtn" class="btn-secondary" type="button" disabled>Preview all saved</button>
+        <button id="offBtn" class="btn-secondary" type="button" disabled>Extinguish <kbd>r</kbd></button>
+        <button id="triggerBtn" class="btn-gold" type="button" disabled>Run show <kbd>t</kbd></button>
+        <button id="exportBtn" class="btn-secondary" type="button">Export firmware</button>
+      </div>
+      <p id="serialWarn" class="alert alert-warn hidden">This browser cannot speak to USB serial. Open in Chrome or Edge.</p>
+    </section>
+
+    <section class="stone-card programmer-panel program-stage">
+      <div class="prog-step">
+        <div class="prog-strip-head">
+          <span class="prog-step-label">1. Drag across LEDs (lights up White 20% on the stone)</span>
+          <span id="progSelBadge" class="prog-sel-badge">0 → 4 (5 LEDs)</span>
+        </div>
+        <div id="stripGrid" class="strip-grid" aria-label="LED strip map"></div>
+      </div>
+
+      <div class="prog-controls">
+        <div class="prog-ctrl-group">
+          <span class="prog-ctrl-label">Push window</span>
+          <div class="prog-btn-row">
+            <button type="button" class="btn-secondary prog-push" data-delta="-5">◀ -5</button>
+            <button type="button" class="btn-secondary prog-push" data-delta="-1">◀ -1</button>
+            <button type="button" class="btn-secondary prog-push" data-delta="1">+1 ▶</button>
+            <button type="button" class="btn-secondary prog-push" data-delta="5">+5 ▶</button>
+          </div>
+        </div>
+
+        <div class="prog-ctrl-group">
+          <span class="prog-ctrl-label">Block size</span>
+          <div class="prog-btn-row">
+            <button type="button" class="bri-pill prog-width" data-width="1">1 LED</button>
+            <button type="button" class="bri-pill prog-width" data-width="3">3</button>
+            <button type="button" class="bri-pill prog-width" data-width="5">5</button>
+            <button type="button" class="bri-pill prog-width" data-width="10">10</button>
+            <button type="button" class="bri-pill prog-width" data-width="15">15</button>
+          </div>
+        </div>
+
+        <div class="prog-ctrl-group prog-bounds">
+          <span class="prog-ctrl-label">Edges</span>
+          <div class="prog-edge-row">
+            <button type="button" class="btn-icon" id="progStartDec" title="Start -1">−</button>
+            <input type="number" id="progStartInput" min="0" max="499" aria-label="Selection start">
+            <button type="button" class="btn-icon" id="progStartInc" title="Start +1">+</button>
+            <span class="prog-arrow">→</span>
+            <button type="button" class="btn-icon" id="progEndDec" title="End -1">−</button>
+            <input type="number" id="progEndInput" min="0" max="499" aria-label="Selection end">
+            <button type="button" class="btn-icon" id="progEndInc" title="End +1">+</button>
+            <button type="button" class="btn-icon" id="progFlipBtn" title="Flip start/end direction">⇄</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="prog-step">
+        <span class="prog-step-label">2. Select section type to add color (or stay in White 20%)</span>
+        <div id="progSectionPills" class="prog-section-pills" role="group" aria-label="Section type"></div>
+      </div>
+
+      <div class="prog-assign-bar">
+        <button id="progAssignPrimaryBtn" class="btn-primary" type="button" disabled>Pick a section type above</button>
+        <button id="progAssignSecondaryBtn" class="btn-secondary hidden" type="button"></button>
+        <button id="progWhiteBtn" class="btn-secondary" type="button">Back to White 20%</button>
+        <span class="prog-kbd-hint">Keys: <kbd>←</kbd> <kbd>→</kbd> push window (<kbd>Shift</kbd> = 5) · <kbd>t</kbd> run show · <kbd>r</kbd> extinguish</span>
+      </div>
+    </section>
+
+    <section class="stone-card program-saved">
+      <header class="card-header card-header-spread">
+        <div>
+          <span class="card-glyph card-glyph-map" aria-hidden="true">◇</span>
+          <h2>Saved sections</h2>
+          <p>Click any saved segment to highlight it on the strip, or remove segments you don't want.</p>
+        </div>
+        <button id="resetCfgBtn" class="btn-text btn-danger" type="button">Reset to defaults</button>
+      </header>
+      <div id="savedDeck" class="saved-deck"></div>
+    </section>
+
+    <section class="stone-card">
+      <header class="card-header card-header-spread">
+        <div>
+          <span class="card-glyph card-glyph-log" aria-hidden="true">≡</span>
+          <h2>Scribe log</h2>
+        </div>
+        <button id="clearLogBtn" class="btn-text" type="button">Clear</button>
+      </header>
+      <pre id="serialLog" class="scribe-log"></pre>
+    </section>
+  </main>
+
+  <dialog id="exportDialog" class="relic-dialog">
+    <form method="dialog" class="dialog-inner">
+      <header>
+        <h3>Inscribe into firmware</h3>
+        <p>Paste this block into <code>config.h</code>, then reflash the board.</p>
+      </header>
+      <textarea id="exportText" readonly spellcheck="false"></textarea>
+      <footer class="dialog-actions">
+        <button id="copyExportBtn" class="btn-gold" type="button">Copy to clipboard</button>
+        <button class="btn-secondary" type="submit">Close</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <script type="module" src="/js/program.js?v=4"></script>
+</body>
+</html>
