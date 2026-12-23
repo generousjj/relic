@@ -992,6 +992,75 @@ kbd {
 .prog-arrow { color: var(--parchment-faint); font-size: 0.85rem; }
 .prog-push { padding: 0.38rem 0.65rem; font-size: 0.78rem; }
 
+.prog-light-tune {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.85rem 1.35rem;
+  align-items: center;
+  padding: 0.65rem 0.75rem;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid var(--stone-edge);
+}
+.prog-color-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+#testColorInput {
+  width: 2.2rem;
+  height: 1.9rem;
+  padding: 2px;
+  border-radius: 6px;
+  border: 1px solid var(--stone-edge);
+  background: rgba(0, 0, 0, 0.5);
+  cursor: pointer;
+}
+.prog-swatches {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+.prog-swatch {
+  width: 1.3rem;
+  height: 1.3rem;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  cursor: pointer;
+}
+.prog-swatch[aria-pressed="true"] {
+  border-color: #ffffff;
+  box-shadow: 0 0 8px rgba(255, 255, 255, 0.7);
+  transform: scale(1.1);
+}
+.prog-bri-group {
+  flex: 1 1 280px;
+}
+.prog-bri-row {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+#testBriSlider {
+  width: 130px;
+  accent-color: var(--orb-mid);
+  cursor: pointer;
+}
+.prog-solo-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.8rem;
+  color: var(--parchment);
+  cursor: pointer;
+  padding: 0.3rem 0;
+}
+.prog-solo-toggle input {
+  accent-color: var(--orb-mid);
+}
+
 .prog-section-pills {
   display: flex;
   flex-wrap: wrap;

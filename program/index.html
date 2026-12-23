@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Source+Sans+3:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/relic.css?v=4">
+  <link rel="stylesheet" href="/css/relic.css?v=5">
 </head>
 <body class="relic-body">
   <div class="relic-bg" aria-hidden="true"></div>
@@ -38,6 +38,7 @@
           <span>LEDs</span>
           <input type="number" id="totalLeds" min="1" max="500">
         </label>
+        <button id="startScratchBtn" class="btn-secondary btn-danger" type="button" title="Clear all sections to blank and light only your test cursor">Start from scratch</button>
         <button id="previewAllBtn" class="btn-secondary" type="button" disabled>Preview all saved</button>
         <button id="offBtn" class="btn-secondary" type="button" disabled>Extinguish <kbd>r</kbd></button>
         <button id="triggerBtn" class="btn-gold" type="button" disabled>Run show <kbd>t</kbd></button>
@@ -92,6 +93,38 @@
         </div>
       </div>
 
+      <div class="prog-light-tune">
+        <div class="prog-ctrl-group">
+          <span class="prog-ctrl-label">Test light color</span>
+          <div class="prog-color-row">
+            <input type="color" id="testColorInput" value="#ffffff" aria-label="Test light color">
+            <div id="testColorSwatches" class="prog-swatches"></div>
+          </div>
+        </div>
+
+        <div class="prog-ctrl-group prog-bri-group">
+          <span class="prog-ctrl-label">Test light brightness <strong id="testBriVal">20%</strong></span>
+          <div class="prog-bri-row">
+            <input type="range" id="testBriSlider" min="1" max="100" value="20" aria-label="Test light brightness">
+            <div class="prog-btn-row">
+              <button type="button" class="bri-pill test-bri-pill" data-bri="5">5%</button>
+              <button type="button" class="bri-pill test-bri-pill" data-bri="10">10%</button>
+              <button type="button" class="bri-pill test-bri-pill" data-bri="20">20%</button>
+              <button type="button" class="bri-pill test-bri-pill" data-bri="35">35%</button>
+              <button type="button" class="bri-pill test-bri-pill" data-bri="50">50%</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="prog-ctrl-group">
+          <span class="prog-ctrl-label">Background</span>
+          <label class="prog-solo-toggle">
+            <input type="checkbox" id="soloModeToggle">
+            <span>Solo test light (hide saved)</span>
+          </label>
+        </div>
+      </div>
+
       <div class="prog-step">
         <span class="prog-step-label">2. Select section type to add color (or stay in White 20%)</span>
         <div id="progSectionPills" class="prog-section-pills" role="group" aria-label="Section type"></div>
@@ -143,6 +176,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="/js/program.js?v=4"></script>
+  <script type="module" src="/js/program.js?v=5"></script>
 </body>
 </html>

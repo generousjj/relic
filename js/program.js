@@ -1,6 +1,6 @@
 /**
- * Strip Programmer (`/program`) — drag or push LEDs across the stone in crisp 20% white,
- * then select a section type to add color and save single or multiple segments.
+ * Strip Programmer (`/program`) — drag or push LEDs across the stone in crisp white (or any color/brightness),
+ * select a section type to color & save single or multiple segments, or start completely from scratch.
  */
 
 import {
@@ -12,11 +12,32 @@ import {
   formatConfigExport,
   loadConfig,
   persistConfig,
-} from "./config_shared.js?v=4";
+} from "./config_shared.js?v=5";
 
 let config = loadConfig();
 
 const $ = (id) => document.getElementById(id);
+
+const SECTION_DEFAULT_HEX = {
+  white: "#ffffff",
+  crystal1: "#af55ff",
+  orb: "#ffeebb",
+  crystal2: "#af55ff",
+  magma: "#ff5a08",
+  emerald: "#23ff69",
+  fiber: "#28e6ff",
+  hidden: "#ff2323",
+};
+
+const QUICK_SWATCHES = [
+  { label: "White", hex: "#ffffff" },
+  { label: "Warm Orb", hex: "#ffeebb" },
+  { label: "Amethyst", hex: "#af55ff" },
+  { label: "Magma", hex: "#ff5a08" },
+  { label: "Emerald", hex: "#23ff69" },
+  { label: "Cyan", hex: "#28e6ff" },
+  { label: "Red", hex: "#ff2323" },
+];
 
 const els = {
   connectBtn: $("connectBtn"),
@@ -25,6 +46,7 @@ const els = {
   progModePill: $("progModePill"),
   serialWarn: $("serialWarn"),
   totalLeds: $("totalLeds"),
+  startScratchBtn: $("startScratchBtn"),
   previewAllBtn: $("previewAllBtn"),
   offBtn: $("offBtn"),
   triggerBtn: $("triggerBtn"),
@@ -39,6 +61,11 @@ const els = {
   progEndInput: $("progEndInput"),
   progEndInc: $("progEndInc"),
   progFlipBtn: $("progFlipBtn"),
+  testColorInput: $("testColorInput"),
+  testColorSwatches: $("testColorSwatches"),
+  testBriSlider: $("testBriSlider"),
+  testBriVal: $("testBriVal"),
+  soloModeToggle: $("soloModeToggle"),
   progSectionPills: $("progSectionPills"),
   progAssignPrimaryBtn: $("progAssignPrimaryBtn"),
   progAssignSecondaryBtn: $("progAssignSecondaryBtn"),
@@ -58,8 +85,11 @@ let writer = null;
 let readLoopAbort = null;
 
 const state = {
-  section: null,      // null => White 20% locator ('W'); otherwise a PROG_SECTIONS key
+  section: null,         // null => White locator ('W'); otherwise a PROG_SECTIONS key
   previewAll: false,
+  solo: false,           // true => hide saved sections behind test light
+  testColor: "#ffffff",  // current test light hex color
+  testBri: 20,           // 1..100%
   start: 0,
   end: 4,
   dragging: false,
@@ -77,6 +107,11 @@ function clamp(n) {
 
 function sectionMeta(key = state.section) {
   return PROG_SECTIONS.find((s) => s.key === key) || null;
+}
+
+function normalizeHex(hex) {
+  const m = String(hex || "").trim().match(/^#?([0-9a-fA-F]{6})$/);
+  return m ? `#${m[1].toLowerCase()}` : "#ffffff";
 }
 
 function log(line, { err = false } = {}) {
@@ -99,9 +134,13 @@ async function pushConfigToBoard() {
   await writeSerial(`${lines.join("\r\n")}\r\n`);
 }
 
-function activeProbeCode() {
-  if (state.dragging || !state.section) return "W";
-  return sectionMeta(state.section)?.code || "W";
+function activeProbeParams() {
+  if (state.dragging) {
+    return { code: "W", hex: "FFFFFF", bri: state.testBri, solo: state.solo ? 1 : 0 };
+  }
+  const code = state.section ? (sectionMeta(state.section)?.code || "W") : "W";
+  const hex = normalizeHex(state.testColor).slice(1).toUpperCase();
+  return { code, hex, bri: state.testBri, solo: state.solo ? 1 : 0 };
 }
 
 async function sendProbeNow() {
@@ -112,8 +151,8 @@ async function sendProbeNow() {
   }
   const s = clamp(state.start);
   const e = clamp(state.end);
-  const code = activeProbeCode();
-  await writeSerial(`=W${s},${e},${code}\r\n`);
+  const { code, hex, bri, solo } = activeProbeParams();
+  await writeSerial(`=W${s},${e},${code},${bri},${hex},${solo}\r\n`);
 }
 
 function scheduleProbeSend() {
@@ -138,13 +177,14 @@ function updateStatusPills() {
     els.progModePill.textContent = "Previewing all saved";
     els.progModePill.className = "status-chip status-on";
     els.previewAllBtn.textContent = "Back to cursor";
-  } else if (state.dragging || !state.section) {
-    els.progModePill.textContent = "Locator: White 20%";
+  } else if (state.dragging || (!state.section && normalizeHex(state.testColor) === "#ffffff")) {
+    els.progModePill.textContent = `Locator: White ${state.testBri}%${state.solo ? " · Solo" : ""}`;
     els.progModePill.className = linked ? "status-chip status-on" : "status-chip status-off";
     els.previewAllBtn.textContent = "Preview all saved";
   } else {
     const meta = sectionMeta(state.section);
-    els.progModePill.textContent = `Color: ${meta.label}`;
+    const label = meta ? meta.label : state.testColor.toUpperCase();
+    els.progModePill.textContent = `${label} · ${state.testBri}%${state.solo ? " · Solo" : ""}`;
     els.progModePill.className = linked ? "status-chip status-on" : "status-chip status-off";
     els.previewAllBtn.textContent = "Preview all saved";
   }
@@ -219,6 +259,42 @@ function ownerMapForStrip() {
   return owners;
 }
 
+function renderColorSwatches() {
+  if (!els.testColorSwatches) return;
+  const cur = normalizeHex(state.testColor);
+  els.testColorSwatches.replaceChildren(
+    ...QUICK_SWATCHES.map((sw) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "prog-swatch";
+      btn.title = sw.label;
+      btn.style.background = sw.hex;
+      btn.setAttribute("aria-pressed", String(cur === sw.hex));
+      btn.addEventListener("click", () => {
+        state.testColor = sw.hex;
+        state.previewAll = false;
+        updateLightControlsUi();
+        updateSelectionUi();
+        scheduleProbeSend();
+      });
+      return btn;
+    }),
+  );
+}
+
+function updateLightControlsUi() {
+  const hex = normalizeHex(state.testColor);
+  state.testColor = hex;
+  if (els.testColorInput) els.testColorInput.value = hex;
+  if (els.testBriSlider) els.testBriSlider.value = String(state.testBri);
+  if (els.testBriVal) els.testBriVal.textContent = `${state.testBri}%`;
+  if (els.soloModeToggle) els.soloModeToggle.checked = state.solo;
+  document.querySelectorAll(".test-bri-pill").forEach((btn) => {
+    btn.setAttribute("aria-pressed", String(Number(btn.dataset.bri) === state.testBri));
+  });
+  renderColorSwatches();
+}
+
 function renderSectionPills() {
   const pills = [];
 
@@ -227,11 +303,13 @@ function renderSectionPills() {
   whiteBtn.className = "prog-sec-pill";
   whiteBtn.dataset.sec = "white";
   whiteBtn.setAttribute("aria-pressed", String(state.section === null));
-  whiteBtn.innerHTML = `<span class="dot" aria-hidden="true"></span><span>White 20% (locate)</span>`;
+  whiteBtn.innerHTML = `<span class="dot" aria-hidden="true"></span><span>White (locate)</span>`;
   whiteBtn.addEventListener("click", () => {
     state.section = null;
     state.previewAll = false;
+    state.testColor = SECTION_DEFAULT_HEX.white;
     renderSectionPills();
+    updateLightControlsUi();
     updateSelectionUi();
     scheduleProbeSend();
   });
@@ -247,7 +325,9 @@ function renderSectionPills() {
     btn.addEventListener("click", () => {
       state.section = s.key;
       state.previewAll = false;
+      state.testColor = SECTION_DEFAULT_HEX[s.key] || "#ffffff";
       renderSectionPills();
+      updateLightControlsUi();
       updateSelectionUi();
       scheduleProbeSend();
     });
@@ -295,15 +375,21 @@ function updateSelectionUi() {
 
   const lo = Math.min(s, e);
   const hi = Math.max(s, e);
-  const activeColorKey = state.dragging || !state.section ? null : state.section;
+  const activeHex = state.dragging ? "#ffffff" : normalizeHex(state.testColor);
 
   els.stripGrid.querySelectorAll(".led-cell").forEach((cell) => {
     const idx = Number(cell.dataset.idx);
     const selected = idx >= lo && idx <= hi;
     cell.classList.toggle("is-selected", selected);
     for (const sec of PROG_SECTIONS) cell.classList.remove(`target-${sec.key}`);
-    if (selected && activeColorKey) {
-      cell.classList.add(`target-${activeColorKey}`);
+    if (selected) {
+      cell.style.background = activeHex;
+      cell.style.outlineColor = activeHex;
+      cell.style.boxShadow = `0 0 12px ${activeHex}cc`;
+    } else {
+      cell.style.background = "";
+      cell.style.outlineColor = "";
+      cell.style.boxShadow = "";
     }
   });
 
@@ -377,9 +463,11 @@ function renderSavedDeck() {
           focusBtn.addEventListener("click", () => {
             state.previewAll = false;
             state.section = meta.key;
+            state.testColor = SECTION_DEFAULT_HEX[meta.key] || "#ffffff";
             state.start = clamp(r.start);
             state.end = clamp(r.end);
             renderSectionPills();
+            updateLightControlsUi();
             updateSelectionUi();
             scheduleProbeSend();
           });
@@ -429,6 +517,34 @@ function pushWindow(delta) {
   setSelection(forward ? newLo : newHi, forward ? newHi : newLo);
 }
 
+async function startFromScratch() {
+  if (!confirm("Start from scratch? This clears all saved sections to blank so only your test light runs.")) {
+    return;
+  }
+  for (const s of PROG_SECTIONS) {
+    config[s.key] = [];
+  }
+  persistConfig(config);
+  state.previewAll = false;
+  state.solo = true;
+  state.section = null;
+  state.testColor = "#ffffff";
+  state.testBri = 20;
+  state.start = 0;
+  state.end = Math.min(lastPixelIndex(), 4);
+
+  renderSectionPills();
+  updateLightControlsUi();
+  renderSavedDeck();
+  renderStripGrid();
+  log("Cleared all sections — starting from scratch in White 20% solo mode");
+
+  if (writer) {
+    await pushConfigToBoard();
+    await sendProbeNow();
+  }
+}
+
 async function assignSelection(appendMode) {
   const meta = sectionMeta(state.section);
   if (!meta) return;
@@ -447,9 +563,11 @@ async function assignSelection(appendMode) {
   renderStripGrid();
   log(`Saved ${range.start}→${range.end} to ${meta.label}`);
 
-  // Reset cursor to White 20% after saving so the next drag locates cleanly in white first
+  // Reset cursor back to White locator after saving so next drag locates cleanly in white first
   state.section = null;
+  state.testColor = "#ffffff";
   renderSectionPills();
+  updateLightControlsUi();
   updateSelectionUi();
 
   if (writer) {
@@ -466,6 +584,7 @@ function init() {
 
   els.totalLeds.value = String(config.totalLeds || 144);
   renderSectionPills();
+  updateLightControlsUi();
   renderStripGrid();
   renderSavedDeck();
   updateStatusPills();
@@ -477,6 +596,10 @@ function init() {
     config.totalLeds = Number(els.totalLeds.value) || 144;
     persistConfig(config);
     renderStripGrid();
+  });
+
+  els.startScratchBtn.addEventListener("click", () => {
+    startFromScratch().catch((e) => log(e.message, { err: true }));
   });
 
   els.previewAllBtn.addEventListener("click", () => {
@@ -497,6 +620,38 @@ function init() {
     state.previewAll = false;
     updateStatusPills();
     writeSerial("=W\r\nt").catch((e) => log(e.message, { err: true }));
+  });
+
+  els.testColorInput.addEventListener("input", () => {
+    state.testColor = normalizeHex(els.testColorInput.value);
+    state.previewAll = false;
+    updateLightControlsUi();
+    updateSelectionUi();
+    scheduleProbeSend();
+  });
+
+  els.testBriSlider.addEventListener("input", () => {
+    state.testBri = Math.max(1, Math.min(100, Math.round(Number(els.testBriSlider.value) || 20)));
+    state.previewAll = false;
+    updateLightControlsUi();
+    updateStatusPills();
+    scheduleProbeSend();
+  });
+
+  document.querySelectorAll(".test-bri-pill").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.testBri = Number(btn.dataset.bri) || 20;
+      state.previewAll = false;
+      updateLightControlsUi();
+      updateStatusPills();
+      scheduleProbeSend();
+    });
+  });
+
+  els.soloModeToggle.addEventListener("change", () => {
+    state.solo = Boolean(els.soloModeToggle.checked);
+    updateStatusPills();
+    scheduleProbeSend();
   });
 
   els.stripGrid.addEventListener("pointerdown", (e) => {
@@ -522,7 +677,6 @@ function init() {
   const finishDrag = () => {
     if (!state.dragging) return;
     state.dragging = false;
-    // If a section type is already chosen, release adds color immediately
     updateSelectionUi();
     scheduleProbeSend();
   };
@@ -565,7 +719,9 @@ function init() {
   els.progWhiteBtn.addEventListener("click", () => {
     state.section = null;
     state.previewAll = false;
+    state.testColor = "#ffffff";
     renderSectionPills();
+    updateLightControlsUi();
     updateSelectionUi();
     scheduleProbeSend();
   });
