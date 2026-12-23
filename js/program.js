@@ -12,7 +12,7 @@ import {
   formatConfigExport,
   loadConfig,
   persistConfig,
-} from "./config_shared.js?v=6";
+} from "./config_shared.js?v=7";
 
 let config = loadConfig();
 
